@@ -1,0 +1,53 @@
+{
+  "name": "interlude-sdk",
+  "version": "0.14.0",
+  "description": "Official JavaScript/TypeScript SDK for the Interlude BaaS platform",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "SKILL.md"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "tsup"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quinnn-labs/interlude-js.git"
+  },
+  "bugs": "https://github.com/quinnn-labs/interlude-js/issues",
+  "homepage": "https://useinterlude.com",
+  "keywords": [
+    "interlude",
+    "baas",
+    "backend-as-a-service",
+    "sdk",
+    "database",
+    "authentication"
+  ],
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "^22.20.8",
+    "tsup": "^8.3.5",
+    "typescript": "^5",
+    "vitest": "^4.1.11"
+  },
+  "bin": {
+    "interlude-mcp": "./dist/bin/interlude-mcp.js"
+  }
+}
