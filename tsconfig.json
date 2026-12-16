@@ -8,7 +8,7 @@
     // about what TypeScript knows about while compiling this package.
     "lib": ["ESNext", "DOM"],
     // Node's globals (process, Buffer) for the parts that only run on a
-    // server: the MCP server's stdio loop and the integration tests.
+    // server: the MCP server's stdio loop, and tests that read process.env.
     "types": ["node"],
     "target": "ES2022",
     "module": "Preserve",

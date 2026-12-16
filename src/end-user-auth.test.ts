@@ -260,14 +260,27 @@ describe("sign out", () => {
 })
 
 describe("OAuth", () => {
-  it("navigates to the project's provider route", () => {
-    const location = { href: "" }
+  it("navigates to the project's provider route, returning to the current page", () => {
+    const location = { href: "https://app.example.com/settings?tab=1#profile" }
     vi.stubGlobal("window", { location })
 
     client().signInWithGoogle()
+    const url = new URL(location.href)
+    expect(`${url.origin}${url.pathname}`).toBe(`${BASE_URL}${P}/google`)
     // The key rides in the query string: a browser navigation cannot set a
     // header, and the value is public anyway.
-    expect(location.href).toBe(`${BASE_URL}${P}/google?publishable_key=${PUBLISHABLE_KEY}`)
+    expect(url.searchParams.get("publishable_key")).toBe(PUBLISHABLE_KEY)
+    // With no redirectTo the user comes back to the page they started on,
+    // which is what lets a project skip configuring callback URLs.
+    expect(url.searchParams.get("redirect_uri")).toBe("https://app.example.com/settings?tab=1#profile")
+  })
+
+  it("drops a stale ?code= from the page it returns to", () => {
+    const location = { href: "https://app.example.com/?code=spent&x=1" }
+    vi.stubGlobal("window", { location })
+
+    client().signInWithGithub()
+    expect(new URL(location.href).searchParams.get("redirect_uri")).toBe("https://app.example.com/?x=1")
   })
 
   it("passes redirectTo through as an encoded redirect_uri", () => {
@@ -554,7 +567,7 @@ describe("token handling", () => {
     expect(await storage.get(`interlude.enduser.${PROJECT}.refresh_token`)).toBeNull()
   })
 
-  // Found by the integration test: the refresh route 404'd against a stale
+  // Found end to end, against a live API: the refresh route 404'd on a stale
   // server build, and clearing on that would have signed out every user of a
   // misconfigured deployment. Only a rejection ends a session.
   it.each([

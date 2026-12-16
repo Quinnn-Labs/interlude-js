@@ -95,11 +95,13 @@ leaving it there means a page refresh spends a dead code. Pass
 `{ code }` explicitly if your router hands you the callback itself, or
 `{ cleanUrl: false }` to leave the URL alone.
 
-The redirect URL your users come back to must be registered on the project's
-Authentication screen. Pass `{ redirectTo }` to choose between several:
+Users come back to the page they started from. On `localhost` that works with
+no setup. Before you go live, add your site (`https://yourapp.com`) under
+**Allowed sites** on the project's Authentication screen; any page on it can
+then sign users in. To send users somewhere else, pass `{ redirectTo }`:
 
 ```ts
-interlude.auth.signInWithGoogle({ redirectTo: "https://yourapp.com/auth/callback" })
+interlude.auth.signInWithGoogle({ redirectTo: "https://yourapp.com/welcome" })
 ```
 
 Both are full page navigations and need a DOM — they throw a clear error

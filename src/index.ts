@@ -9,6 +9,7 @@ export type {
   EndUserNativeProvider,
   EndUserOAuthProvider,
   SignInWithProviderOptions,
+  InAppSignInOptions,
 } from "./end-user-auth"
 export type { EndUser, InterludeUser, Row, StorageObject } from "./types"
 export type { Access, AccessRules, ColumnInfo, ColumnSpec, ColumnType, Filter, FilterOp, ListOptions, MatchingOptions, Measure, SummarizeOptions, Summary } from "./table"

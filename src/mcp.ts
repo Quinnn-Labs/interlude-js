@@ -170,7 +170,7 @@ export class McpServer {
         return reply({
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "interlude", version: "0.14.0" },
+          serverInfo: { name: "interlude", version: "0.15.0" },
           instructions:
             "Interlude project tools. Start with list_tables, then describe_table before querying. " +
             "Rows come back as JSON. Writes are " + (this.#tools.some((t) => t.write) ? "enabled." : "disabled (start with --allow-writes)."),

@@ -6,7 +6,7 @@ import { vi } from "vitest"
  * HTTP is stubbed at the SDK's own boundary — the global fetch — rather than
  * against a running Go server, so these tests describe the contract the SDK
  * believes in and fail loudly if the SDK stops honouring it. The contract
- * itself is verified against the real backend by the integration test.
+ * itself is verified separately, by end-to-end tests against a running API.
  */
 export function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

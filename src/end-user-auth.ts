@@ -1,5 +1,6 @@
 import { InterludeError } from "./errors"
 import { request, segment } from "./http"
+import { challengeFor, makeVerifier } from "./pkce"
 import { Session } from "./session"
 import type { StorageAdapter } from "./storage-adapter"
 import type { EndUser } from "./types"
@@ -23,9 +24,31 @@ export interface CompleteSignInOptions {
 }
 
 export interface SignInWithProviderOptions {
-  /** Which of the project's registered redirect URLs to return to. Omit when
-   * the project has one — the backend uses the first registered entry. */
+  /** The page to return to after sign-in. Defaults to the page the sign-in
+   * started from. Any page works as long as its site is on the project's
+   * allowed sites (Authentication in the console); localhost always is. */
   redirectTo?: string
+}
+
+/**
+ * Sign-in inside a mobile app, through the system's sign-in browser
+ * (ADR-0052). Works on Interlude's shared Google and Apple apps, so the app
+ * needs no client IDs of its own.
+ */
+export interface InAppSignInOptions {
+  /** The app link the sign-in returns to, such as "myapp://auth". Its scheme
+   * ("myapp://") must be on the project's allowed sites. */
+  redirectTo: string
+  /**
+   * Opens the sign-in page in the system's sign-in browser and resolves with
+   * the URL it returned to, or null if the user closed it. With Expo:
+   *
+   *     openAuthSession: async (url, redirectTo) => {
+   *       const r = await WebBrowser.openAuthSessionAsync(url, redirectTo)
+   *       return r.type === "success" ? r.url : null
+   *     }
+   */
+  openAuthSession: (url: string, redirectTo: string) => Promise<string | null>
 }
 
 /** The wire shape of POST register/login/exchange/refresh. */
@@ -194,14 +217,22 @@ export class EndUserAuthClient {
 
   /** Sends the browser to Google's consent screen. A full page navigation:
    * a consent screen will not render in an iframe and the callback returns to
-   * the server, so this never resolves — the page is gone. */
-  signInWithGoogle(options?: SignInWithProviderOptions): void {
-    this.#redirectToProvider("google", options)
+   * the server, so this never resolves — the page is gone.
+   *
+   * In a mobile app, pass `openAuthSession` (InAppSignInOptions): the sign-in
+   * runs in the system's sign-in browser and this resolves with the signed-in
+   * user, or null if they closed it. */
+  signInWithGoogle(options: InAppSignInOptions): Promise<EndUser | null>
+  signInWithGoogle(options?: SignInWithProviderOptions): void
+  signInWithGoogle(options?: SignInWithProviderOptions | InAppSignInOptions): void | Promise<EndUser | null> {
+    return this.#signIn("google", options)
   }
 
   /** Sends the browser to GitHub's consent screen. See signInWithGoogle. */
-  signInWithGithub(options?: SignInWithProviderOptions): void {
-    this.#redirectToProvider("github", options)
+  signInWithGithub(options: InAppSignInOptions): Promise<EndUser | null>
+  signInWithGithub(options?: SignInWithProviderOptions): void
+  signInWithGithub(options?: SignInWithProviderOptions | InAppSignInOptions): void | Promise<EndUser | null> {
+    return this.#signIn("github", options)
   }
 
   /**
@@ -212,8 +243,10 @@ export class EndUserAuthClient {
    * query string — is handled server-side and never reaches this code. Your
    * app still finishes with completeSignIn() exactly as for the other two.
    */
-  signInWithApple(options?: SignInWithProviderOptions): void {
-    this.#redirectToProvider("apple", options)
+  signInWithApple(options: InAppSignInOptions): Promise<EndUser | null>
+  signInWithApple(options?: SignInWithProviderOptions): void
+  signInWithApple(options?: SignInWithProviderOptions | InAppSignInOptions): void | Promise<EndUser | null> {
+    return this.#signIn("apple", options)
   }
 
   /**
@@ -414,6 +447,51 @@ export class EndUserAuthClient {
     return { publishableKey: this.#publishableKey }
   }
 
+  #signIn(
+    provider: EndUserOAuthProvider,
+    options?: SignInWithProviderOptions | InAppSignInOptions
+  ): void | Promise<EndUser | null> {
+    if (options && "openAuthSession" in options) {
+      return this.#signInInApp(provider, options)
+    }
+    this.#redirectToProvider(provider, options)
+  }
+
+  /**
+   * Runs a provider sign-in in the system's sign-in browser and returns to
+   * the app link, protected by PKCE (ADR-0052): the verifier never leaves
+   * this process, so a code another app catches is worthless.
+   */
+  async #signInInApp(provider: EndUserOAuthProvider, options: InAppSignInOptions): Promise<EndUser | null> {
+    if (!options.redirectTo) {
+      throw new InterludeError("in-app sign-in needs redirectTo, an app link such as myapp://auth", "redirect_required", 0)
+    }
+    const verifier = makeVerifier()
+    // Built by hand: React Native's URLSearchParams has been incomplete.
+    const pairs: [string, string][] = [
+      ["publishable_key", this.#publishableKey],
+      ["redirect_uri", options.redirectTo],
+      ["code_challenge", challengeFor(verifier)],
+      ["code_challenge_method", "S256"],
+    ]
+    const query = pairs.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")
+    const url = `${this.#baseUrl}${this.#path(`/${provider}`)}?${query}`
+
+    const returned = await options.openAuthSession(url, options.redirectTo)
+    if (!returned) return null
+
+    const code = codeFromUrl(returned)
+    if (!code) {
+      throw new InterludeError("the sign-in returned without a code", "invalid_handoff_code", 0)
+    }
+    const body = await request<AuthResponseBody>(this.#baseUrl, this.#path("/exchange"), {
+      method: "POST",
+      ...this.#base(),
+      body: { code, code_verifier: verifier },
+    })
+    return this.#completeAuth(body)
+  }
+
   #redirectToProvider(provider: EndUserOAuthProvider, options?: SignInWithProviderOptions): void {
     if (typeof window === "undefined") {
       // Derived from the provider rather than a two-way conditional, which
@@ -430,7 +508,8 @@ export class EndUserAuthClient {
     // it is public, it authorises nothing, and the URL it lands in is the
     // user's own address bar.
     const params = new URLSearchParams({ publishable_key: this.#publishableKey })
-    if (options?.redirectTo) params.set("redirect_uri", options.redirectTo)
+    const returnTo = options?.redirectTo ?? currentPage()
+    if (returnTo) params.set("redirect_uri", returnTo)
     window.location.href = `${this.#baseUrl}${this.#path(`/${provider}`)}?${params.toString()}`
   }
 
@@ -530,6 +609,21 @@ function toEndUser(body: EndUserBody): EndUser {
   }
 }
 
+/** The page the browser is on, minus any ?code= left by an earlier sign-in:
+ *  the server adds a fresh one, and two would leave the app reading the dead
+ *  one first. */
+function currentPage(): string | undefined {
+  const href = typeof window === "undefined" ? undefined : window.location?.href
+  if (!href) return undefined
+  try {
+    const url = new URL(href)
+    url.searchParams.delete("code")
+    return url.toString()
+  } catch {
+    return undefined
+  }
+}
+
 /** Reads ?code= from the current URL, if there is a URL to read. */
 function readCodeFromLocation(): string | null {
   if (typeof window === "undefined" || !window.location?.search) return null
@@ -543,4 +637,17 @@ function stripCodeFromLocation(): void {
   const url = new URL(window.location.href)
   url.searchParams.delete("code")
   window.history.replaceState({}, "", url.toString())
+}
+
+/** The handoff code in a URL an in-app sign-in returned to, if any. Parsed
+ * by hand: React Native's URLSearchParams has been incomplete. */
+function codeFromUrl(raw: string): string | null {
+  const start = raw.indexOf("?")
+  if (start < 0) return null
+  const end = raw.indexOf("#", start)
+  for (const pair of raw.slice(start + 1, end < 0 ? undefined : end).split("&")) {
+    const [key, value = ""] = pair.split("=")
+    if (key === "code") return decodeURIComponent(value.replace(/\+/g, " ")) || null
+  }
+  return null
 }

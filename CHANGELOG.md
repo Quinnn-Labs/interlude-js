@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.15.0
+
+### Added
+
+- **Sign-in inside a mobile app, with no client IDs.** `signInWithGoogle`,
+  `signInWithApple` and `signInWithGithub` take
+  `{ redirectTo, openAuthSession }`: the sign-in runs in the system's sign-in
+  browser (Expo's `openAuthSessionAsync`) and returns to an app link such as
+  `myapp://auth`, listed under Allowed sites. They resolve with the user, or
+  `null` if the user closed the browser. It works on Interlude's shared
+  Google and Apple apps, and PKCE protects the code (ADR-0052).
+
+### Changed
+
+- **Provider sign-in returns to the page it started from.**
+  `signInWithGoogle()`, `signInWithGithub()` and `signInWithApple()` now send
+  the current page as the return address when no `redirectTo` is given, so
+  there is no callback URL to register. `localhost` works with no setup; a
+  deployed site is added once under Allowed sites in the dashboard. A stale
+  `?code=` on the current page is dropped from the return address.
+
 ## 0.14.0
 
 ### Removed

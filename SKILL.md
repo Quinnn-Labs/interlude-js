@@ -83,22 +83,41 @@ emailVerified, lastSignInAt, createdAt }`. `id` is a UUID: it is the value to
 store in an owner column.
 
 Google, GitHub and Apple are two calls, because the browser leaves and comes
-back. Each provider must first be enabled for the project in the dashboard,
-and the return URL registered there.
+back. Each provider must first be turned on for the project in the dashboard.
+Users return to the page they started from. `localhost` always works; a
+deployed site must be added once under Allowed sites on the dashboard's
+Authentication screen, and then every page on it works.
 
 ```ts
 // On the sign-in button:
 interlude.auth.signInWithGoogle()        // or signInWithGithub(), signInWithApple()
-interlude.auth.signInWithGoogle({ redirectTo: "https://app.example.com/auth/callback" })
+interlude.auth.signInWithGoogle({ redirectTo: "https://app.example.com/welcome" })  // another page
 
 // Wherever the app starts (safe to call on every load; null when there is no ?code=):
 const user = await interlude.auth.completeSignIn()
 ```
 
-In React Native, get a token from the platform SDK and pass it in:
-`signInWithGoogleNative(idToken)`, `signInWithAppleNative(identityToken,
-{ givenName, familyName })`. Persist sessions there with a storage adapter:
-`createClient({ ..., storage: { get, set, remove } })`, all three async.
+In React Native, sign in through the system's sign-in browser. It works on
+Interlude's shared Google and Apple apps, so the app needs no client IDs:
+list the app's link scheme (such as `myapp://`) under Allowed sites, then
+
+```ts
+import * as WebBrowser from "expo-web-browser"
+
+const user = await interlude.auth.signInWithGoogle({   // or signInWithApple
+  redirectTo: "myapp://auth",
+  openAuthSession: async (url, redirectTo) => {
+    const r = await WebBrowser.openAuthSessionAsync(url, redirectTo)
+    return r.type === "success" ? r.url : null        // null: the user closed it
+  },
+})
+```
+
+The SDK protects the code with PKCE. It needs `crypto.getRandomValues`
+(import `react-native-get-random-values` first on older React Native).
+An app with its own Google or Apple client IDs can instead pass a token from
+the platform SDK: `signInWithGoogleNative(idToken)`,
+`signInWithAppleNative(identityToken, { givenName, familyName })`.
 
 Sessions refresh themselves. Do not read expiry or call a refresh endpoint.
 
@@ -502,7 +521,8 @@ Codes worth handling:
 | `invalid_api_key` | the API key is wrong or revoked |
 | `publishable_key_required` | `.auth` used without `publishableKey` in `createClient` |
 | `project_id_required` | `.auth`, `.table()` or `.storage` used without `projectId` |
-| `redirect_not_allowed` | `redirectTo` is not registered for the project |
+| `redirect_not_allowed` | the page to return to is not on the project's allowed sites (add the site under Authentication in the dashboard) |
+| `redirect_required` | the sign-in named no page to return to (an older SDK, or a sign-in started outside a browser) |
 | `provider_not_configured_for_project` | that sign-in provider is not enabled for the project |
 | `row_forbidden` | the table's access rules do not allow this end user to do this (no rules set yet, or the row names another owner) |
 | `insufficient_permissions` | the caller may not use this at all, such as an end user calling `updateMatching` |
