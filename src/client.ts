@@ -8,6 +8,7 @@ import { TableClient } from "./table"
 import { EmailsClient } from "./emails"
 import { OrgsClient } from "./orgs"
 import { SchedulesClient } from "./schedules"
+import { ImportsClient } from "./imports"
 import { WebhooksClient } from "./webhooks"
 
 /**
@@ -186,6 +187,15 @@ export class InterludeClient {
    */
   get schedules(): SchedulesClient {
     return new SchedulesClient(this.#baseUrl, this.#requireProjectId("schedules"), this.account)
+  }
+
+  /**
+   * Imports from another backend (ADR-0056). What `npx interlude-sdk import`
+   * drives; an app never needs it. Needs a secret key with the OWNER or
+   * ADMIN role.
+   */
+  get imports(): ImportsClient {
+    return new ImportsClient(this.#baseUrl, this.#requireProjectId("imports"), this.#apiKey, this.account)
   }
 
   #requireProjectId(what: string): string {

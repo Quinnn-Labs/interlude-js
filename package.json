@@ -1,6 +1,6 @@
 {
   "name": "interlude-sdk",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Official JavaScript/TypeScript SDK for the Interlude BaaS platform",
   "license": "MIT",
   "type": "module",
@@ -43,11 +43,14 @@
   "devDependencies": {
     "@types/bun": "latest",
     "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
     "tsup": "^8.3.5",
     "typescript": "^5",
     "vitest": "^4.1.11"
   },
   "bin": {
+    "interlude-sdk": "./dist/bin/interlude-sdk.js",
     "interlude-mcp": "./dist/bin/interlude-mcp.js"
   }
 }

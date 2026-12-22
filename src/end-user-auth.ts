@@ -320,6 +320,26 @@ export class EndUserAuthClient {
   }
 
   /**
+   * Deletes the signed-in user's account, then signs them out on this
+   * device. Their sessions everywhere end, and they can no longer sign in.
+   * Files they uploaded stay with the project, and rows that name them are
+   * kept, for the developer to deal with. Cannot be undone.
+   *
+   * App stores require apps that offer sign-up to let users delete their
+   * account in the app: put this behind a confirmation.
+   *
+   * ```ts
+   * if (confirm("Delete your account? This cannot be undone.")) {
+   *   await interlude.auth.deleteAccount()
+   * }
+   * ```
+   */
+  async deleteAccount(): Promise<void> {
+    await this.authenticatedRequest<void>(this.#path("/me"), { method: "DELETE" })
+    await this.#session.clear()
+  }
+
+  /**
    * The current access token, refreshed first if it is at or near expiry.
    * Returns null when nobody is signed in.
    *

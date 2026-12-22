@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.16.0
+
+### Added
+
+- **`npx interlude-sdk import supabase`**: copies a Supabase project into an
+  Interlude project, from your own machine: tables and rows, auth users with
+  their passwords, storage files with their owners, and suggested access rules
+  for its RLS policies. Resumable with `--resume`. Postgres is read with `pg`,
+  bundled into the command alone, so the package still has no runtime
+  dependencies (ADR-0056).
+- `interlude.imports`, the client the command drives.
+- **`interlude.auth.deleteAccount()`**: the signed-in user deletes their own
+  account, as Apple's and Google's store rules require of apps that offer
+  sign-up. Their sessions end; files stay with the project and rows that
+  name them are kept.
+
 ## 0.15.0
 
 ### Added

@@ -34,3 +34,19 @@ export {
 } from "./webhooks"
 export type { Org, OrgInvite, OrgMember, OrgRole } from "./orgs"
 export type { SendEmailOptions, SentEmail } from "./emails"
+export type {
+  FileTicket,
+  Import,
+  ImportPlanTable,
+  ImportPolicySuggestion,
+  ImportSource,
+  ImportStatus,
+  ImportTableProgress,
+  ImportTableRules,
+  ImportWarning,
+  SourceFile,
+  SourcePolicy,
+  SourceTable,
+  SourceUser,
+  UsersResult,
+} from "./imports"

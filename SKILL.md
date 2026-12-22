@@ -71,6 +71,11 @@ await interlude.auth.signUp({ email, password, displayName })
 await interlude.auth.signIn({ email, password })
 await interlude.auth.signOut()
 
+// Deletes the signed-in user's account and signs them out. App stores
+// require it of apps with sign-up; put it behind a confirmation. Files stay
+// with the project, rows that name the user are kept. Cannot be undone.
+await interlude.auth.deleteAccount()
+
 interlude.auth.user              // EndUser | null
 const stop = interlude.auth.onChange((user) => { /* re-render */ })
 
@@ -334,7 +339,7 @@ await interlude.emails.send({ toUserId: order.user_id, subject: "Your order ship
 ```
 
 Only verified users of the project can be emailed. Sends count against the
-plan's monthly allowance (Free 1,000, Pro 3,000, Scale 10,000;
+plan's monthly allowance (Free 50, Pro 3,000, Scale 10,000;
 `email_limit_reached` when spent); codes are free and unlimited. The sender
 reads as your project's name; pass `replyTo` to receive replies.
 
@@ -492,6 +497,38 @@ It never changes data unless started with `--allow-writes`, which adds
 `insert_row`, `update_row` and `delete_row`, and even then only what the key's
 role allows.
 
+## Moving from Supabase: `npx interlude-sdk import supabase`
+
+Copies a Supabase project into an Interlude project: tables and rows, auth
+users with their passwords (they sign in with the same password), storage
+files with their owners, and a report of the RLS policies beside suggested
+access rules. Run it on your own machine; your Supabase credentials never
+leave it. Use a secret key with the ADMIN or OWNER role, on an empty
+project or one without tables of the same names:
+
+```bash
+INTERLUDE_PROJECT_ID=your-project-id INTERLUDE_API_KEY=il_sk_... \
+SUPABASE_DB_URL='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
+SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=... \
+npx interlude-sdk import supabase
+```
+
+- Stop writes to Supabase first: rows written after a table is copied are
+  missed. Nothing is written to Supabase; it is read in one read-only snapshot.
+- If it stops, run the same command with `--resume <import id>` (printed at
+  the start): it continues where it left off and duplicates nothing.
+- Without `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` files are skipped.
+  `--skip-users`, `--skip-files` and `--schema <name>` narrow it.
+- Ids: uuid keys are kept; other keys become uuids derived from them, and the
+  old value stays in its column (an `id` key becomes `source_id`). References
+  between tables and to users are rewritten to match.
+- Imported tables start closed to your app's users. The summary lists
+  suggested access rules and the policies to set by hand; nothing is applied
+  for you.
+
+`interlude.imports` is the client the command drives. An app has no use for it.
+
+## Errors
 ## Errors
 
 Everything the SDK throws is an `InterludeError` with `code` (stable, for

@@ -259,6 +259,46 @@ describe("sign out", () => {
   })
 })
 
+describe("delete account", () => {
+  it("deletes the signed-in user's account and clears the session", async () => {
+    const storage = memoryStorage()
+    const seen = mockRoutes({
+      [`${P}/login`]: () => jsonResponse(200, { data: authBody() }),
+      [`${P}/me`]: () => noContent(),
+    })
+
+    const auth = client(storage)
+    await auth.signIn({ email: "user@example.com", password: "pw12345678" })
+    await auth.deleteAccount()
+
+    const del = seen.find((r) => r.path === `${P}/me`)!
+    expect(del.method).toBe("DELETE")
+    expect(del.headers.Authorization).toBe("Bearer at-1")
+    expect(del.headers["X-Publishable-Key"]).toBe(PUBLISHABLE_KEY)
+    expect(auth.user).toBeNull()
+    expect(await storage.get(`interlude.enduser.${PROJECT}.refresh_token`)).toBeNull()
+  })
+
+  // Unlike signing out, a failed delete must not look like it worked: the
+  // account still exists, so the user stays signed in to try again.
+  it("keeps the session when the server refuses", async () => {
+    mockRoutes({
+      [`${P}/login`]: () => jsonResponse(200, { data: authBody() }),
+      [`${P}/me`]: () => jsonResponse(500, { error: { code: "internal", message: "boom" } }),
+    })
+
+    const auth = client()
+    await auth.signIn({ email: "user@example.com", password: "pw12345678" })
+    await expect(auth.deleteAccount()).rejects.toBeInstanceOf(InterludeError)
+    expect(auth.user).not.toBeNull()
+  })
+
+  it("refuses when nobody is signed in", async () => {
+    mockRoutes({})
+    await expect(client().deleteAccount()).rejects.toMatchObject({ code: "unauthenticated" })
+  })
+})
+
 describe("OAuth", () => {
   it("navigates to the project's provider route, returning to the current page", () => {
     const location = { href: "https://app.example.com/settings?tab=1#profile" }

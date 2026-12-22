@@ -15,6 +15,9 @@ export interface RequestOptions {
    * API reads them from different headers for exactly that reason. */
   publishableKey?: string
   body?: unknown
+  /** A body already encoded as JSON, sent as it is. For values JSON.parse
+   * would change, such as integers past 2^53 in a row an import copies. */
+  rawBody?: string
 }
 
 // Every Interlude response is wrapped as {"data": ...} on success or
@@ -69,7 +72,7 @@ export async function requestWithMeta<T>(
     response = await fetch(`${baseUrl}${path}`, {
       method: opts.method ?? "GET",
       headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: opts.rawBody ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
     })
   } catch {
     throw new InterludeError("could not reach the Interlude API — check your network connection and baseUrl", "network_error", 0)
