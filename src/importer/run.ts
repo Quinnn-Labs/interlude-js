@@ -16,6 +16,12 @@ import type { ImportSourceReader } from "./source"
 import { putStream } from "./upload"
 
 export interface RunOptions {
+  /**
+   * What the source is. "supabase" (the default) brings its auth users and
+   * storage files too; "postgres" (Neon, Aiven, any other) is tables and
+   * rows only.
+   */
+  source?: "supabase" | "postgres"
   /** Continue this import rather than start one. */
   resume?: string
   skipUsers?: boolean
@@ -46,7 +52,7 @@ export async function runImport(imports: ImportsClient, source: ImportSourceRead
     }
     log(`Continuing import ${im.id}`)
   } else {
-    im = await imports.create({ source: "supabase" })
+    im = await imports.create({ source: options.source ?? "supabase" })
     log(`Started import ${im.id} (continue it with --resume ${im.id})`)
   }
   const id = im.id
@@ -72,8 +78,11 @@ export async function runImport(imports: ImportsClient, source: ImportSourceRead
     log(`  note: ${[w.table, w.column].filter(Boolean).join(".")}${w.table ? ": " : ""}${w.code}${w.detail ? ` (${w.detail})` : ""}`)
   }
 
+  // Users and files are Supabase's auth and storage. Any other Postgres has
+  // none Interlude recognises: an app's own users table is copied as a table.
+  const withAuth = im.source === "supabase"
   const users = { imported: 0, alreadyImported: 0, skipped: {} as Record<string, number> }
-  if (!options.skipUsers) {
+  if (withAuth && !options.skipUsers) {
     for await (const batch of source.users()) {
       const r = await step(() => imports.importUsers(id, batch))
       users.imported += r.imported
@@ -107,7 +116,7 @@ export async function runImport(imports: ImportsClient, source: ImportSourceRead
   }
 
   const files = { copied: 0, skipped: {} as Record<string, number> }
-  if (!options.skipFiles) {
+  if (withAuth && !options.skipFiles) {
     for await (const file of source.files()) {
       const ticket = await step(() => imports.requestFile(id, file))
       if (ticket.skipped) {
@@ -139,9 +148,11 @@ export function summarize(result: RunResult): string[] {
     out.push(`  ${t.table}: ${t.copiedRows} rows${missing}${nulled ? `, ${nulled}` : ""}`)
   }
   const u = im.report.users
-  out.push(`  users: ${u.imported} imported${u.newId ? `, ${u.newId} with new ids` : ""}${u.withoutPassword ? `, ${u.withoutPassword} need a password reset` : ""}`)
+  // Users and files come only from Supabase; from other Postgres the lines
+  // could only ever say zero.
+  if (im.source === "supabase") out.push(`  users: ${u.imported} imported${u.newId ? `, ${u.newId} with new ids` : ""}${u.withoutPassword ? `, ${u.withoutPassword} need a password reset` : ""}`)
   for (const [reason, n] of Object.entries(u.skipped)) out.push(`    ${n} skipped: ${reason}`)
-  out.push(`  files: ${im.files.copied} (${im.files.bytes} bytes)${im.report.files.unowned ? `, ${im.report.files.unowned} without their owner` : ""}`)
+  if (im.source === "supabase") out.push(`  files: ${im.files.copied} (${im.files.bytes} bytes)${im.report.files.unowned ? `, ${im.report.files.unowned} without their owner` : ""}`)
   for (const [reason, n] of Object.entries(im.report.files.skipped)) out.push(`    ${n} skipped: ${reason}`)
 
   if (im.report.rules.length > 0) {

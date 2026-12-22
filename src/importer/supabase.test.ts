@@ -1,6 +1,6 @@
 import pg from "pg"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { SupabaseReader, sourceError, toSourceFile, toSourceUser } from "./supabase"
+import { SupabaseReader, libpqSsl, sourceError, toSourceFile, toSourceUser } from "./supabase"
 
 describe("Supabase rows to import shapes", () => {
   it("maps an auth user and skips deleted and anonymous ones", () => {
@@ -27,6 +27,14 @@ describe("Supabase rows to import shapes", () => {
     const other = sourceError({ code: "XX000", message: "secret internals" })
     expect(other.code).toBe("import_source_failed")
     expect(other.message).not.toContain("secret internals")
+  })
+})
+
+describe("libpqSsl", () => {
+  it("gives sslmode its libpq meaning, as psql reads it", () => {
+    expect(libpqSsl("postgres://u:p@db.example.com/db?sslmode=require")).toBe("postgres://u:p@db.example.com/db?sslmode=require&uselibpqcompat=true")
+    expect(libpqSsl("postgres://u:p@host/db")).toBe("postgres://u:p@host/db")
+    expect(libpqSsl("postgres://u:p@host/db?sslmode=verify-full&uselibpqcompat=false")).toBe("postgres://u:p@host/db?sslmode=verify-full&uselibpqcompat=false")
   })
 })
 

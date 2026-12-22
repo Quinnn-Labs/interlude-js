@@ -58,7 +58,7 @@ export class SupabaseReader implements ImportSourceReader {
 
   /** Connects and opens the read-only snapshot. */
   static async connect(options: SupabaseOptions): Promise<SupabaseReader> {
-    const client = new pg.Client({ connectionString: options.dbUrl, application_name: "interlude-import" })
+    const client = new pg.Client({ connectionString: libpqSsl(options.dbUrl), application_name: "interlude-import" })
     try {
       await client.connect()
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -288,6 +288,25 @@ export class SupabaseReader implements ImportSourceReader {
       throw sourceError(err)
     }
   }
+}
+
+/**
+ * The connection string with libpq's meaning of sslmode, as psql and the
+ * server runner read it: `require` encrypts without checking the
+ * certificate against a public authority. node-postgres otherwise takes
+ * `require` for `verify-full`, which refuses Aiven's and Supabase's pooler
+ * certificates, signed by their own authorities, while psql connects.
+ */
+export function libpqSsl(dbUrl: string): string {
+  let url: URL
+  try {
+    url = new URL(dbUrl)
+  } catch {
+    return dbUrl
+  }
+  if (!url.searchParams.has("sslmode") || url.searchParams.has("uselibpqcompat")) return dbUrl
+  url.searchParams.set("uselibpqcompat", "true")
+  return url.toString()
 }
 
 /** A Supabase auth user, or null for one an import does not copy. */

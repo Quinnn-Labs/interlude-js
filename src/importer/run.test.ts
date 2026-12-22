@@ -148,6 +148,19 @@ describe("runImport", () => {
     expect(api.calls.filter((c) => c.method === "copyRows")[0]!.args.slice(0, 2)).toEqual(["orders", 0])
   })
 
+  it("copies only tables and rows from Neon, Aiven or other Postgres", async () => {
+    const api = fakeImports(anImport({ source: "postgres" }))
+    const source = fakeSource({ Orders: ["1"], log: [] })
+    const puts: string[] = []
+    const result = await runImport(api.client, source, { source: "postgres", put: async (url) => { puts.push(url) } })
+    const methods = api.calls.map((c) => c.method)
+    expect(methods).not.toContain("importUsers")
+    expect(methods).not.toContain("requestFile")
+    expect(methods).toContain("copyRows")
+    expect(puts).toEqual([])
+    expect(result.users.imported).toBe(0)
+  })
+
   it("refuses to continue a finished import", async () => {
     const api = fakeImports(anImport({ status: "succeeded" }))
     await expect(runImport(api.client, fakeSource({}), { resume: "imp-1" })).rejects.toMatchObject({ code: "import_not_running" })

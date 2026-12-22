@@ -1,6 +1,6 @@
 {
   "name": "interlude-sdk",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Official JavaScript/TypeScript SDK for the Interlude BaaS platform",
   "license": "MIT",
   "type": "module",

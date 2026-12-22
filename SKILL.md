@@ -526,6 +526,16 @@ npx interlude-sdk import supabase
   suggested access rules and the policies to set by hand; nothing is applied
   for you.
 
+From **Neon, Aiven or any other Postgres**, the same command takes the
+connection string (with its `sslmode=require`) and copies tables and rows;
+there are no users or files to bring:
+
+```bash
+INTERLUDE_PROJECT_ID=your-project-id INTERLUDE_API_KEY=il_sk_... \
+SOURCE_DB_URL='postgresql://<user>:<password>@<endpoint>.neon.tech/<db>?sslmode=require' \
+npx interlude-sdk import neon      # or: aiven, postgres
+```
+
 `interlude.imports` is the client the command drives. An app has no use for it.
 
 ## Errors

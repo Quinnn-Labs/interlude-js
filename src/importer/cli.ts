@@ -8,9 +8,10 @@ import { InterludeError } from "../errors"
 import { runImport, summarize } from "./run"
 import { SupabaseReader } from "./supabase"
 
-export const USAGE = `Copy a Supabase project into an Interlude project.
+export const USAGE = `Copy a Supabase project, or any Postgres database, into an Interlude project.
 
   npx interlude-sdk import supabase [options]
+  npx interlude-sdk import postgres --db-url <url> [options]    (also: neon, aiven)
 
 Interlude (your project's settings):
   INTERLUDE_PROJECT_ID      the project to import into
@@ -22,6 +23,10 @@ Supabase (Settings → Database, and Settings → API):
   --supabase-url, SUPABASE_URL                  https://<ref>.supabase.co, for files
   --service-role-key, SUPABASE_SERVICE_ROLE_KEY  for files; without it files are skipped
 
+Neon, Aiven or any other Postgres (tables and rows; no users or files):
+  --db-url, SOURCE_DB_URL     the connection string, sslmode=require included
+                              Neon: Dashboard → Connect.  Aiven: the service's Service URI.
+
 Options:
   --schema <name>     the schema to copy (default: public)
   --resume <id>       continue an import that stopped
@@ -29,8 +34,8 @@ Options:
   --skip-files        do not copy storage files
   --verbose           show the source's own error messages
 
-Nothing is written to Supabase: everything is read in one read-only
-transaction. Stop writes to Supabase before you start, so nothing is missed.`
+Nothing is written to the source: everything is read in one read-only
+transaction. Stop writes to it before you start, so nothing is missed.`
 
 interface Args {
   command?: string
@@ -58,6 +63,12 @@ export function parseArgs(argv: string[]): Args {
   return out
 }
 
+/** The sources the command takes. Neon and Aiven are Postgres, named for
+ * whoever looks for them by name. */
+const SOURCES: Record<string, "supabase" | "postgres"> = {
+  supabase: "supabase", postgres: "postgres", postgresql: "postgres", neon: "postgres", aiven: "postgres",
+}
+
 const BOOLEAN_FLAGS = new Set(["skip-users", "skip-files", "verbose", "help"])
 
 function value(args: Args, flag: string, env: string): string | undefined {
@@ -73,26 +84,29 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
     out(USAGE)
     return args.flags.help ? 0 : 2
   }
-  if (args.source !== "supabase") {
+  const source = SOURCES[args.source ?? ""]
+  if (!source) {
     out(args.source === "firestore"
       ? "[Interlude] import_source_not_supported: Firestore imports are not available yet"
       : USAGE)
     return 2
   }
+  const supabase = source === "supabase"
 
   const projectId = process.env.INTERLUDE_PROJECT_ID
   const apiKey = process.env.INTERLUDE_API_KEY
-  const dbUrl = value(args, "db-url", "SUPABASE_DB_URL")
-  const missing = [!projectId && "INTERLUDE_PROJECT_ID", !apiKey && "INTERLUDE_API_KEY", !dbUrl && "--db-url or SUPABASE_DB_URL"].filter(Boolean)
+  const dbEnv = supabase ? "SUPABASE_DB_URL" : "SOURCE_DB_URL"
+  const dbUrl = value(args, "db-url", dbEnv)
+  const missing = [!projectId && "INTERLUDE_PROJECT_ID", !apiKey && "INTERLUDE_API_KEY", !dbUrl && `--db-url or ${dbEnv}`].filter(Boolean)
   if (missing.length > 0) {
     out(`[Interlude] missing_configuration: set ${missing.join(", ")}\n\n${USAGE}`)
     return 2
   }
 
-  const supabaseUrl = value(args, "supabase-url", "SUPABASE_URL")
-  const serviceRoleKey = value(args, "service-role-key", "SUPABASE_SERVICE_ROLE_KEY")
+  const supabaseUrl = supabase ? value(args, "supabase-url", "SUPABASE_URL") : undefined
+  const serviceRoleKey = supabase ? value(args, "service-role-key", "SUPABASE_SERVICE_ROLE_KEY") : undefined
   const skipFiles = Boolean(args.flags["skip-files"])
-  if (!skipFiles && (!supabaseUrl || !serviceRoleKey)) {
+  if (supabase && !skipFiles && (!supabaseUrl || !serviceRoleKey)) {
     out("Files will be skipped: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to copy them.")
   }
 
@@ -106,6 +120,7 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
       schema: typeof args.flags.schema === "string" ? args.flags.schema : undefined,
     })
     const result = await runImport(interlude.imports, reader, {
+      source,
       resume: typeof args.flags.resume === "string" ? args.flags.resume : undefined,
       skipUsers: Boolean(args.flags["skip-users"]),
       skipFiles: skipFiles || !supabaseUrl || !serviceRoleKey,

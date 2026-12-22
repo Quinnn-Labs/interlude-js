@@ -9,7 +9,7 @@ import { pickCredentials, requestAs, segment } from "./http"
  * account session, because an import creates end users.
  */
 
-export type ImportSource = "supabase" | "firestore"
+export type ImportSource = "supabase" | "postgres" | "firestore"
 export type ImportStatus = "pending" | "running" | "succeeded" | "failed" | "cancelled"
 
 /** A source table, as the reader saw it: the source's own type names. */

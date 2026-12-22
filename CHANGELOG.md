@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.17.0
+
+### Added
+
+- **`npx interlude-sdk import neon`, `import aiven` and `import postgres`**:
+  copy the tables and rows of any Postgres into an Interlude project, from
+  `SOURCE_DB_URL` or `--db-url`, with `--schema` and `--resume` as for
+  Supabase.
+
+### Fixed
+
+- The importer reads `sslmode` as psql does: `require` encrypts without
+  checking the certificate against a public authority. It took `require`
+  for `verify-full` before, and refused Aiven's certificates and Supabase's
+  pooler's.
+
 ## 0.16.0
 
 ### Added
