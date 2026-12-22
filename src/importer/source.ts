@@ -4,12 +4,10 @@
  * every mapping, so the client runner and the server runner import a source
  * the same way.
  */
-import type { SourceFile, SourcePolicy, SourceTable, SourceUser } from "../imports"
+import type { FirebaseHashConfig, ReportInput, SourceFile, SourceTable, SourceUser } from "../imports"
 
 export interface SourceDescription {
   tables: SourceTable[]
-  /** Tables with row-level security off at the source. */
-  openTables: string[]
 }
 
 /** A file's bytes, as a stream of known length. */
@@ -20,6 +18,8 @@ export interface FileBody {
 
 export interface ImportSourceReader {
   describe(): Promise<SourceDescription>
+  /** The parameters the users' password hashes need (Firebase), or null. */
+  hashConfig(): Promise<FirebaseHashConfig | null>
   /** The source's users, in batches of at most 500. */
   users(): AsyncIterable<SourceUser[]>
   /**
@@ -30,7 +30,8 @@ export interface ImportSourceReader {
   rows(table: string, orderBy: string | null, skip: number): AsyncIterable<string[]>
   /** The table's exact row count. */
   count(table: string): Promise<number>
-  policies(): Promise<SourcePolicy[]>
+  /** The source's access control, for the report: policies, or rules. */
+  report(): Promise<ReportInput>
   /** Every file, or none when the reader has no access to storage. */
   files(): AsyncIterable<SourceFile>
   download(file: SourceFile): Promise<FileBody>

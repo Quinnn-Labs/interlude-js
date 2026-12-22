@@ -52,6 +52,7 @@ function fakeImports(start: Import) {
     },
     confirmFile: async (_id: string, objectId: string) => { record("confirmFile", objectId) },
     report: async (_id: string, r: unknown) => { record("report", r); return current },
+    setHashConfig: async (_id: string, c: unknown) => { record("setHashConfig", c); return current },
     finish: async () => { record("finish"); current = { ...current, status: "succeeded" }; return current },
   }
   return { client: client as unknown as ImportsClient, calls, stall: () => { stallOnce = true } }
@@ -61,7 +62,7 @@ function fakeSource(rowsOf: Record<string, string[]>): ImportSourceReader & { re
   const reads: { table: string; orderBy: string | null; skip: number }[] = []
   return {
     reads,
-    describe: async () => ({ tables: [], openTables: ["log"] }),
+    describe: async () => ({ tables: [] }),
     async *users() { yield [{ id: "u1" }, { id: "u2" }] },
     async *rows(table, orderBy, skip) {
       reads.push({ table, orderBy, skip })
@@ -69,7 +70,8 @@ function fakeSource(rowsOf: Record<string, string[]>): ImportSourceReader & { re
       for (let i = 0; i < all.length; i += 2) yield all.slice(i, i + 2)
     },
     count: async (table) => (rowsOf[table] ?? []).length,
-    policies: async () => [],
+    report: async () => ({ policies: [], openTables: ["log"] }),
+    hashConfig: async () => null,
     async *files() {
       yield { path: "done/a.png", contentType: "image/png", sizeBytes: 1, public: false }
       yield { path: "new/b.png", contentType: "image/png", sizeBytes: 3, public: true }
@@ -80,6 +82,22 @@ function fakeSource(rowsOf: Record<string, string[]>): ImportSourceReader & { re
 }
 
 describe("runImport", () => {
+  it("sends a Firebase project's hash config before its users, and its rules in the report", async () => {
+    const api = fakeImports(anImport({ source: "firestore" }))
+    const source = fakeSource({ Orders: [], log: [] })
+    const config = { signerKey: "a2V5", saltSeparator: "Bw==", rounds: 8, memoryCost: 14 }
+    source.hashConfig = async () => config
+    source.report = async () => ({ firestoreRules: "service cloud.firestore {}" })
+    await runImport(api.client, source, { source: "firestore", put: async () => undefined })
+
+    const order = api.calls.map((c) => c.method)
+    expect(order.indexOf("setHashConfig")).toBeGreaterThan(order.indexOf("plan"))
+    expect(order.indexOf("setHashConfig")).toBeLessThan(order.indexOf("importUsers"))
+    expect(api.calls.find((c) => c.method === "setHashConfig")!.args[0]).toEqual(config)
+    expect(api.calls.find((c) => c.method === "report")!.args[0]).toEqual({ firestoreRules: "service cloud.firestore {}" })
+    expect(order).toContain("requestFile")
+  })
+
   it("runs every step in order and sends rows by offset", async () => {
     const api = fakeImports(anImport())
     const source = fakeSource({ Orders: ['{"id":1}', '{"id":2}', '{"id":3}'], log: [] })

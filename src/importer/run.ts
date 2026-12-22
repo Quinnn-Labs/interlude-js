@@ -17,11 +17,11 @@ import { putStream } from "./upload"
 
 export interface RunOptions {
   /**
-   * What the source is. "supabase" (the default) brings its auth users and
-   * storage files too; "postgres" (Neon, Aiven, any other) is tables and
-   * rows only.
+   * What the source is. "supabase" (the default) and "firestore" (Firebase)
+   * bring their auth users and storage files too; "postgres" (Neon, Aiven,
+   * any other) is tables and rows only.
    */
-  source?: "supabase" | "postgres"
+  source?: "supabase" | "postgres" | "firestore"
   /** Continue this import rather than start one. */
   resume?: string
   skipUsers?: boolean
@@ -78,11 +78,16 @@ export async function runImport(imports: ImportsClient, source: ImportSourceRead
     log(`  note: ${[w.table, w.column].filter(Boolean).join(".")}${w.table ? ": " : ""}${w.code}${w.detail ? ` (${w.detail})` : ""}`)
   }
 
-  // Users and files are Supabase's auth and storage. Any other Postgres has
-  // none Interlude recognises: an app's own users table is copied as a table.
-  const withAuth = im.source === "supabase"
+  // Users and files are Supabase's auth and storage, or Firebase's. Any other
+  // Postgres has none Interlude recognises: an app's own users table is
+  // copied as a table.
+  const withAuth = hasAuthAndStorage(im.source)
   const users = { imported: 0, alreadyImported: 0, skipped: {} as Record<string, number> }
   if (withAuth && !options.skipUsers) {
+    // Firebase's hashes need their project's parameters to be checked.
+    // Sending them again is harmless: they are stored once, by their id.
+    const hashConfig = await source.hashConfig()
+    if (hashConfig) await step(() => imports.setHashConfig(id, hashConfig))
     for await (const batch of source.users()) {
       const r = await step(() => imports.importUsers(id, batch))
       users.imported += r.imported
@@ -132,10 +137,15 @@ export async function runImport(imports: ImportsClient, source: ImportSourceRead
     log(`Files: ${files.copied} copied${files.skipped.already_copied ? `, ${files.skipped.already_copied} already there` : ""}`)
   }
 
-  const policies = await source.policies()
-  await step(() => imports.report(id, { policies, openTables: description.openTables }))
+  const report = await source.report()
+  await step(() => imports.report(id, report))
   im = await step(() => imports.finish(id))
   return { importId: id, import: im, users, files }
+}
+
+/** Whether a source has users and files an import brings across. */
+function hasAuthAndStorage(source: string): boolean {
+  return source === "supabase" || source === "firestore"
 }
 
 /** The end-of-run summary: what was copied and what needs a person. */
@@ -148,11 +158,12 @@ export function summarize(result: RunResult): string[] {
     out.push(`  ${t.table}: ${t.copiedRows} rows${missing}${nulled ? `, ${nulled}` : ""}`)
   }
   const u = im.report.users
-  // Users and files come only from Supabase; from other Postgres the lines
-  // could only ever say zero.
-  if (im.source === "supabase") out.push(`  users: ${u.imported} imported${u.newId ? `, ${u.newId} with new ids` : ""}${u.withoutPassword ? `, ${u.withoutPassword} need a password reset` : ""}`)
+  // Users and files come only from Supabase and Firebase; from other
+  // Postgres the lines could only ever say zero.
+  const withAuth = hasAuthAndStorage(im.source)
+  if (withAuth) out.push(`  users: ${u.imported} imported${u.newId ? `, ${u.newId} with new ids` : ""}${u.withoutPassword ? `, ${u.withoutPassword} need a password reset` : ""}`)
   for (const [reason, n] of Object.entries(u.skipped)) out.push(`    ${n} skipped: ${reason}`)
-  if (im.source === "supabase") out.push(`  files: ${im.files.copied} (${im.files.bytes} bytes)${im.report.files.unowned ? `, ${im.report.files.unowned} without their owner` : ""}`)
+  if (withAuth) out.push(`  files: ${im.files.copied} (${im.files.bytes} bytes)${im.report.files.unowned ? `, ${im.report.files.unowned} without their owner` : ""}`)
   for (const [reason, n] of Object.entries(im.report.files.skipped)) out.push(`    ${n} skipped: ${reason}`)
 
   if (im.report.rules.length > 0) {
@@ -163,7 +174,7 @@ export function summarize(result: RunResult): string[] {
   }
   const gaps = im.report.policies.filter((p) => p.gap)
   if (gaps.length > 0) {
-    out.push("Policies to set by hand (imported tables are closed to your users until you do):")
+    out.push(`${im.source === "firestore" ? "Rules" : "Policies"} to set by hand (imported tables are closed to your users until you do):`)
     for (const p of gaps) out.push(`  ${p.table}: "${p.policy}" (${p.command}) — ${p.gap}`)
   }
   return out

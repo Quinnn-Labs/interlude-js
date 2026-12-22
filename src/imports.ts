@@ -33,9 +33,34 @@ export interface SourceUser {
   avatarUrl?: string
   createdAt?: string | null
   lastSignInAt?: string | null
-  /** The source's own hash: bcrypt for Supabase. */
+  /**
+   * The source's own hash: bcrypt for Supabase; for Firebase the base64
+   * scrypt hash, with `passwordSalt`, made with the import's hash config
+   * (`setHashConfig`).
+   */
   passwordHash?: string
+  passwordSalt?: string
+  /** The source does not let this user sign in. */
+  disabled?: boolean
   identities?: { provider: string; providerId: string }[]
+}
+
+/** A Firebase project's password hash parameters, base64 as Firebase shows them. */
+export interface FirebaseHashConfig {
+  signerKey: string
+  saltSeparator: string
+  rounds: number
+  memoryCost: number
+}
+
+/** What a reader found about the source's access control, for the report. */
+export interface ReportInput {
+  /** Postgres row level security policies. */
+  policies?: SourcePolicy[]
+  /** Tables with row level security off. */
+  openTables?: string[]
+  /** A Firestore database's security rules, as their source. */
+  firestoreRules?: string
 }
 
 export interface SourcePolicy {
@@ -74,8 +99,11 @@ export interface ImportPlanTable {
   sourceName: string
   /** The Interlude table it becomes. */
   name: string
-  /** "source": uuid ids kept; "derived": UUIDv5 of the key; "random": no key. */
-  idRule: "source" | "derived" | "random"
+  /**
+   * "source": uuid ids kept; "derived": UUIDv5 of the key; "random": no key;
+   * "document": a Firestore document, UUIDv5 of its path.
+   */
+  idRule: "source" | "derived" | "random" | "document"
   keyColumn: string
   sourceRows: number
   columns: ImportPlanColumn[]
@@ -254,7 +282,7 @@ export class ImportsClient {
       users: users.map((u) => ({
         id: u.id, email: u.email ?? "", email_verified: u.emailVerified ?? false, display_name: u.displayName ?? "",
         avatar_url: u.avatarUrl ?? "", created_at: u.createdAt ?? null, last_sign_in_at: u.lastSignInAt ?? null,
-        password_hash: u.passwordHash ?? "",
+        password_hash: u.passwordHash ?? "", password_salt: u.passwordSalt ?? "", disabled: u.disabled ?? false,
         identities: (u.identities ?? []).map((i) => ({ provider: i.provider, provider_id: i.providerId })),
       })),
     })
@@ -292,12 +320,24 @@ export class ImportsClient {
   }
 
   /** Records the source's access policies beside suggested row access rules. */
-  async report(id: string, options: { policies: SourcePolicy[]; openTables: string[] }): Promise<Import> {
+  async report(id: string, options: ReportInput): Promise<Import> {
     return toImport(await this.#request(`/${segment(id)}/report`, "POST", {
-      policies: options.policies.map((p) => ({
+      policies: (options.policies ?? []).map((p) => ({
         table: p.table, name: p.name, command: p.command, roles: p.roles, using: p.using, with_check: p.withCheck, permissive: p.permissive,
       })),
-      open_tables: options.openTables,
+      open_tables: options.openTables ?? [],
+      firestore_rules: options.firestoreRules ?? "",
+    }))
+  }
+
+  /**
+   * Stores a Firebase project's password hash parameters, sealed, so its
+   * users' imported passwords can be checked at sign-in. Send it before the
+   * users; without it they come across without passwords and can reset them.
+   */
+  async setHashConfig(id: string, config: FirebaseHashConfig): Promise<Import> {
+    return toImport(await this.#request(`/${segment(id)}/hash-config`, "POST", {
+      signer_key: config.signerKey, salt_separator: config.saltSeparator, rounds: config.rounds, memory_cost: config.memoryCost,
     }))
   }
 

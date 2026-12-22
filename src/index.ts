@@ -36,6 +36,7 @@ export type { Org, OrgInvite, OrgMember, OrgRole } from "./orgs"
 export type { SendEmailOptions, SentEmail } from "./emails"
 export type {
   FileTicket,
+  FirebaseHashConfig,
   Import,
   ImportPlanTable,
   ImportPolicySuggestion,
@@ -44,6 +45,7 @@ export type {
   ImportTableProgress,
   ImportTableRules,
   ImportWarning,
+  ReportInput,
   SourceFile,
   SourcePolicy,
   SourceTable,

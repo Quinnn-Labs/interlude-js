@@ -1,16 +1,20 @@
 /**
- * `npx interlude-sdk import supabase`: the client runner's command line
+ * `npx interlude-sdk import supabase|postgres|firebase`: the client runner's command line
  * (ADR-0056). The second CLI in this package, after interlude-mcp, and like
  * it, it reaches Interlude only through the SDK.
  */
+import { readFile } from "node:fs/promises"
 import { createClient } from "../client"
 import { InterludeError } from "../errors"
+import { FirestoreReader } from "./firestore"
 import { runImport, summarize } from "./run"
+import type { ImportSourceReader } from "./source"
 import { SupabaseReader } from "./supabase"
 
-export const USAGE = `Copy a Supabase project, or any Postgres database, into an Interlude project.
+export const USAGE = `Copy a Supabase or Firebase project, or any Postgres database, into an Interlude project.
 
   npx interlude-sdk import supabase [options]
+  npx interlude-sdk import firebase --service-account <key.json> [options]
   npx interlude-sdk import postgres --db-url <url> [options]    (also: neon, aiven)
 
 Interlude (your project's settings):
@@ -23,6 +27,11 @@ Supabase (Settings → Database, and Settings → API):
   --supabase-url, SUPABASE_URL                  https://<ref>.supabase.co, for files
   --service-role-key, SUPABASE_SERVICE_ROLE_KEY  for files; without it files are skipped
 
+Firebase (Firestore, Authentication with passwords, Cloud Storage):
+  --service-account, FIREBASE_SERVICE_ACCOUNT   the key file: Project settings → Service accounts
+                                                → Generate new private key
+  --storage-bucket, FIREBASE_STORAGE_BUCKET     only if files are not in the default bucket
+
 Neon, Aiven or any other Postgres (tables and rows; no users or files):
   --db-url, SOURCE_DB_URL     the connection string, sslmode=require included
                               Neon: Dashboard → Connect.  Aiven: the service's Service URI.
@@ -34,8 +43,9 @@ Options:
   --skip-files        do not copy storage files
   --verbose           show the source's own error messages
 
-Nothing is written to the source: everything is read in one read-only
-transaction. Stop writes to it before you start, so nothing is missed.`
+Nothing is written to the source. Postgres is read in one read-only
+transaction; Firestore is read twice, once to learn its fields and once to
+copy them. Stop writes to the source before you start, so nothing is missed.`
 
 interface Args {
   command?: string
@@ -65,8 +75,9 @@ export function parseArgs(argv: string[]): Args {
 
 /** The sources the command takes. Neon and Aiven are Postgres, named for
  * whoever looks for them by name. */
-const SOURCES: Record<string, "supabase" | "postgres"> = {
+const SOURCES: Record<string, "supabase" | "postgres" | "firestore"> = {
   supabase: "supabase", postgres: "postgres", postgresql: "postgres", neon: "postgres", aiven: "postgres",
+  firebase: "firestore", firestore: "firestore",
 }
 
 const BOOLEAN_FLAGS = new Set(["skip-users", "skip-files", "verbose", "help"])
@@ -86,18 +97,23 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
   }
   const source = SOURCES[args.source ?? ""]
   if (!source) {
-    out(args.source === "firestore"
-      ? "[Interlude] import_source_not_supported: Firestore imports are not available yet"
-      : USAGE)
+    out(USAGE)
     return 2
   }
   const supabase = source === "supabase"
+  const firebase = source === "firestore"
 
   const projectId = process.env.INTERLUDE_PROJECT_ID
   const apiKey = process.env.INTERLUDE_API_KEY
   const dbEnv = supabase ? "SUPABASE_DB_URL" : "SOURCE_DB_URL"
-  const dbUrl = value(args, "db-url", dbEnv)
-  const missing = [!projectId && "INTERLUDE_PROJECT_ID", !apiKey && "INTERLUDE_API_KEY", !dbUrl && `--db-url or ${dbEnv}`].filter(Boolean)
+  const dbUrl = firebase ? undefined : value(args, "db-url", dbEnv)
+  const keyFile = firebase ? value(args, "service-account", "FIREBASE_SERVICE_ACCOUNT") : undefined
+  const missing = [
+    !projectId && "INTERLUDE_PROJECT_ID",
+    !apiKey && "INTERLUDE_API_KEY",
+    !firebase && !dbUrl && `--db-url or ${dbEnv}`,
+    firebase && !keyFile && "--service-account or FIREBASE_SERVICE_ACCOUNT",
+  ].filter(Boolean)
   if (missing.length > 0) {
     out(`[Interlude] missing_configuration: set ${missing.join(", ")}\n\n${USAGE}`)
     return 2
@@ -105,25 +121,42 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
 
   const supabaseUrl = supabase ? value(args, "supabase-url", "SUPABASE_URL") : undefined
   const serviceRoleKey = supabase ? value(args, "service-role-key", "SUPABASE_SERVICE_ROLE_KEY") : undefined
-  const skipFiles = Boolean(args.flags["skip-files"])
+  let skipFiles = Boolean(args.flags["skip-files"])
   if (supabase && !skipFiles && (!supabaseUrl || !serviceRoleKey)) {
     out("Files will be skipped: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to copy them.")
+    skipFiles = true
   }
 
   const interlude = createClient({ projectId, apiKey, baseUrl: process.env.INTERLUDE_BASE_URL })
-  let reader: SupabaseReader | undefined
+  let reader: ImportSourceReader | undefined
   try {
-    reader = await SupabaseReader.connect({
-      dbUrl: dbUrl!,
-      supabaseUrl,
-      serviceRoleKey,
-      schema: typeof args.flags.schema === "string" ? args.flags.schema : undefined,
-    })
+    if (firebase) {
+      let serviceAccount: string
+      try {
+        serviceAccount = await readFile(keyFile!, "utf8")
+      } catch {
+        out(`[Interlude] missing_configuration: cannot read the service account key file ${keyFile}`)
+        return 2
+      }
+      const fr = await FirestoreReader.connect({ serviceAccount, storageBucket: value(args, "storage-bucket", "FIREBASE_STORAGE_BUCKET") })
+      if (!skipFiles && !fr.hasStorage) {
+        out("Files will be skipped: the project has no default storage bucket. Set --storage-bucket to copy them.")
+        skipFiles = true
+      }
+      reader = fr
+    } else {
+      reader = await SupabaseReader.connect({
+        dbUrl: dbUrl!,
+        supabaseUrl,
+        serviceRoleKey,
+        schema: typeof args.flags.schema === "string" ? args.flags.schema : undefined,
+      })
+    }
     const result = await runImport(interlude.imports, reader, {
       source,
       resume: typeof args.flags.resume === "string" ? args.flags.resume : undefined,
       skipUsers: Boolean(args.flags["skip-users"]),
-      skipFiles: skipFiles || !supabaseUrl || !serviceRoleKey,
+      skipFiles,
       log: out,
     })
     for (const line of summarize(result)) out(line)

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.18.0
+
+### Added
+
+- **`npx interlude-sdk import firebase`**: copies a Firebase project into an
+  Interlude project with a service account key (`--service-account` or
+  `FIREBASE_SERVICE_ACCOUNT`): every Firestore collection and subcollection
+  as a table, document references kept as row ids that still join,
+  Firebase Authentication users with their passwords (Firebase's scrypt,
+  checked once at sign-in, then rehashed), Cloud Storage files, and
+  suggested access rules for its security rules. Resumable with `--resume`.
+- `interlude.imports.setHashConfig()`, and `report()` takes a
+  `firestoreRules` source.
+
+### Changed
+
+- `ImportSourceReader` has `report()` and `hashConfig()` in place of
+  `policies()`.
+
 ## 0.17.0
 
 ### Added

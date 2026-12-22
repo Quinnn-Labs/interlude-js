@@ -15,7 +15,7 @@
  */
 import pg from "pg"
 import { InterludeError } from "../errors"
-import type { SourceFile, SourcePolicy, SourceTable, SourceUser } from "../imports"
+import type { ReportInput, SourceFile, SourcePolicy, SourceTable, SourceUser } from "../imports"
 import { MAX_BATCH_BYTES, MAX_BATCH_ROWS, USER_BATCH, type FileBody, type ImportSourceReader, type SourceDescription } from "./source"
 
 /** The subset of pg.Client this reader uses, so tests can hand it any. */
@@ -77,7 +77,10 @@ export class SupabaseReader implements ImportSourceReader {
     })
   }
 
-  async describe(): Promise<SourceDescription> {
+  /** Tables with row-level security off, as describe() found them. */
+  #openTables: string[] = []
+
+  async describe(): Promise<SourceDescription & { openTables: string[] }> {
     const tables = await this.#query<{ table: string; rls: boolean; rows: string; bytes: string }>(`
       SELECT c.relname AS table, c.relrowsecurity AS rls,
              GREATEST(c.reltuples, 0)::bigint AS rows, pg_table_size(c.oid) AS bytes
@@ -153,10 +156,17 @@ export class SupabaseReader implements ImportSourceReader {
     }
     for (const e of extras) byName.get(e.table)?.notCopied.push(e.what)
 
-    return {
-      tables: [...byName.values()],
-      openTables: tables.filter((t) => !t.rls).map((t) => t.table),
-    }
+    this.#openTables = tables.filter((t) => !t.rls).map((t) => t.table)
+    return { tables: [...byName.values()], openTables: this.#openTables }
+  }
+
+  /** Supabase's bcrypt hashes carry their own parameters. */
+  async hashConfig(): Promise<null> {
+    return null
+  }
+
+  async report(): Promise<ReportInput> {
+    return { policies: await this.policies(), openTables: this.#openTables }
   }
 
   async *users(): AsyncIterable<SourceUser[]> {

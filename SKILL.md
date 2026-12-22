@@ -497,7 +497,7 @@ It never changes data unless started with `--allow-writes`, which adds
 `insert_row`, `update_row` and `delete_row`, and even then only what the key's
 role allows.
 
-## Moving from Supabase: `npx interlude-sdk import supabase`
+## Moving from Supabase or Firebase: `npx interlude-sdk import`
 
 Copies a Supabase project into an Interlude project: tables and rows, auth
 users with their passwords (they sign in with the same password), storage
@@ -535,6 +535,26 @@ INTERLUDE_PROJECT_ID=your-project-id INTERLUDE_API_KEY=il_sk_... \
 SOURCE_DB_URL='postgresql://<user>:<password>@<endpoint>.neon.tech/<db>?sslmode=require' \
 npx interlude-sdk import neon      # or: aiven, postgres
 ```
+
+From **Firebase**, with a service account key (Firebase console → Project
+settings → Service accounts → Generate new private key):
+
+```bash
+INTERLUDE_PROJECT_ID=your-project-id INTERLUDE_API_KEY=il_sk_... \
+npx interlude-sdk import firebase --service-account ./service-account.json
+```
+
+- Every Firestore collection becomes a table, subcollections too
+  (`users/{uid}/posts` → `users_posts`, with `parent_id`). Each row keeps the
+  document id as `source_id`; document references become the referenced
+  row's id, so they still join.
+- Authentication users keep their passwords (Firebase's scrypt, checked once
+  at their next sign-in). A collection keyed by user uids gets a `user_id`
+  column holding the Interlude user's id, ready for an owner access rule.
+- Cloud Storage files come across by path; `--storage-bucket` if they are not
+  in the default bucket. Security rules are read into suggested access rules.
+- Stop writes to Firebase first: Firestore has no snapshot, and a field added
+  mid-import stops it.
 
 `interlude.imports` is the client the command drives. An app has no use for it.
 
