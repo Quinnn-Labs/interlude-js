@@ -18,6 +18,9 @@ export interface RequestOptions {
   /** A body already encoded as JSON, sent as it is. For values JSON.parse
    * would change, such as integers past 2^53 in a row an import copies. */
   rawBody?: string
+  /** Sent as User-Agent where the runtime allows it (Node does; browsers
+   * keep their own). The API labels an account's sessions with it. */
+  userAgent?: string
 }
 
 // Every Interlude response is wrapped as {"data": ...} on success or
@@ -66,6 +69,7 @@ export async function requestWithMeta<T>(
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`
   if (opts.apiKey) headers["X-API-Key"] = opts.apiKey
   if (opts.publishableKey) headers["X-Publishable-Key"] = opts.publishableKey
+  if (opts.userAgent) headers["User-Agent"] = opts.userAgent
 
   let response: Response
   try {

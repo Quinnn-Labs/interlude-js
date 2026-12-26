@@ -3,7 +3,7 @@ export { InterludeError } from "./errors"
 export { STORAGE_ORIGIN, type StorageAccess, type UploadOptions } from "./storage"
 export type { StorageAdapter } from "./storage-adapter"
 export { localStorageAdapter, memoryStorage } from "./storage-adapter"
-export type { Identity, IdentityList, LinkableProvider } from "./auth"
+export type { AccountProject, DeviceCode, DeviceSignInOptions, Identity, IdentityList, LinkableProvider } from "./auth"
 export type {
   CompleteSignInOptions,
   EndUserNativeProvider,

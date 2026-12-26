@@ -53,6 +53,12 @@ export interface CreateClientOptions {
    * AsyncStorage/SecureStore on React Native) for persistence there.
    */
   storage?: StorageAdapter
+  /**
+   * Labels the account's sessions under Settings → Sessions, sent as
+   * User-Agent on account requests. For Node tools such as the CLI; a browser
+   * always sends its own.
+   */
+  userAgent?: string
 }
 
 /**
@@ -87,7 +93,7 @@ export class InterludeClient {
     this.#projectId = options.projectId
     this.#publishableKey = options.publishableKey
     this.#storage = options.storage ?? detectStorage()
-    this.account = new AuthClient(this.#baseUrl, this.#storage)
+    this.account = new AuthClient(this.#baseUrl, this.#storage, { userAgent: options.userAgent })
   }
 
   /**

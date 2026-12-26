@@ -25,6 +25,53 @@ interface MeResponseBody {
   avatar_url?: string
 }
 
+interface DeviceStartBody {
+  device_code: string
+  user_code: string
+  verification_uri: string
+  verification_uri_complete: string
+  expires_in: number
+  interval: number
+}
+
+interface ProjectBody {
+  id: string
+  name: string
+  slug: string
+  region: string
+  created_at: string
+}
+
+/** A project the signed-in account belongs to. */
+export interface AccountProject {
+  id: string
+  name: string
+  slug: string
+  region: string
+  createdAt: string
+}
+
+/** What to show while a terminal waits to be approved (`signInWithDevice`). */
+export interface DeviceCode {
+  /** Eight letters as XXXX-XXXX, to type on the approval page. */
+  userCode: string
+  /** The dashboard page that approves it. */
+  verificationUri: string
+  /** The same page with the code filled in: the link to open. */
+  verificationUriComplete: string
+  /** Seconds left to approve it. */
+  expiresIn: number
+}
+
+export interface DeviceSignInOptions {
+  /** What is signing in, shown on the approval page, e.g. "Interlude CLI on maya-mbp". */
+  clientName: string
+  /** Called once with the code to show; sign-in waits for approval after. */
+  onCode: (code: DeviceCode) => void | Promise<void>
+  /** Stops waiting; the promise rejects with code `aborted`. */
+  signal?: AbortSignal
+}
+
 type Provider = "google" | "apple" | "github"
 type NativeProvider = "google" | "apple"
 
@@ -69,11 +116,13 @@ export class AuthClient implements TokenSource {
   readonly #listeners = new Set<AuthChangeListener>()
   readonly #ready: Promise<void>
   readonly #session: Session
+  readonly #userAgent?: string
 
   #user: InterludeUser | null = null
 
-  constructor(baseUrl: string, storage: StorageAdapter) {
+  constructor(baseUrl: string, storage: StorageAdapter, options: { userAgent?: string } = {}) {
     this.#baseUrl = baseUrl
+    this.#userAgent = options.userAgent
     this.#session = new Session({
       storage,
       // Unprefixed, unlike the end-user plane's interlude.enduser.<project>.
@@ -83,6 +132,7 @@ export class AuthClient implements TokenSource {
         const body = await request<RefreshResponseBody>(this.#baseUrl, "/auth/refresh", {
           method: "POST",
           body: { refresh_token: refreshToken },
+          userAgent: this.#userAgent,
         })
         return {
           accessToken: body.access_token,
@@ -128,6 +178,59 @@ export class AuthClient implements TokenSource {
       body: { email: input.email, password: input.password },
     })
     return this.#completeAuth(body)
+  }
+
+  /**
+   * Signs in from a device with no browser of its own, such as a terminal
+   * (RFC 8628). `onCode` is given a short code and a link; the account holder
+   * opens the link on any signed-in browser and approves, and this resolves
+   * with them signed in. Rejects with `device_login_denied` or
+   * `device_login_expired` if that does not happen.
+   */
+  async signInWithDevice(options: DeviceSignInOptions): Promise<InterludeUser> {
+    const start = await request<DeviceStartBody>(this.#baseUrl, "/auth/device", {
+      method: "POST",
+      body: { client_name: options.clientName },
+      userAgent: this.#userAgent,
+    })
+    await options.onCode({
+      userCode: start.user_code,
+      verificationUri: start.verification_uri,
+      verificationUriComplete: start.verification_uri_complete,
+      expiresIn: start.expires_in,
+    })
+
+    let interval = Math.max(1, start.interval) * 1000
+    for (;;) {
+      await sleep(interval, options.signal)
+      try {
+        const body = await request<AuthResponseBody>(this.#baseUrl, "/auth/device/token", {
+          method: "POST",
+          body: { device_code: start.device_code },
+          userAgent: this.#userAgent,
+        })
+        return this.#completeAuth(body)
+      } catch (err) {
+        if (!(err instanceof InterludeError)) throw err
+        if (err.code === "device_login_pending") continue
+        // RFC 8628 §3.5: wait five seconds longer from now on.
+        if (err.code === "device_login_slow_down") {
+          interval += 5000
+          continue
+        }
+        // A dropped connection says nothing about the login; try again.
+        if (err.code === "network_error") continue
+        throw err
+      }
+    }
+  }
+
+  /** The projects the signed-in account is a member of. */
+  async projects(): Promise<AccountProject[]> {
+    const token = await this.getAccessToken()
+    if (!token) throw new InterludeError("sign in to your Interlude account first", "unauthenticated", 401)
+    const list = await request<ProjectBody[]>(this.#baseUrl, "/projects", { method: "GET", token })
+    return list.map((p) => ({ id: p.id, name: p.name, slug: p.slug, region: p.region, createdAt: p.created_at }))
   }
 
   /** Redirects the browser to Google's consent screen. Browser-only — use
@@ -366,6 +469,22 @@ export class AuthClient implements TokenSource {
     // Renew on a rejection only if this restore has not just tried.
     await this.#loadMe(!refreshed)
   }
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const aborted = () => new InterludeError("stopped waiting for the sign-in to be approved", "aborted", 0)
+    if (signal?.aborted) return reject(aborted())
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(aborted())
+    }
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
 }
 
 function capitalize(s: string): string {

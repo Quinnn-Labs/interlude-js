@@ -4,6 +4,7 @@
  * it, it reaches Interlude only through the SDK.
  */
 import { readFile } from "node:fs/promises"
+import { cliClient } from "../cli/client"
 import { createClient } from "../client"
 import { InterludeError } from "../errors"
 import { FirestoreReader } from "./firestore"
@@ -17,10 +18,11 @@ export const USAGE = `Copy a Supabase or Firebase project, or any Postgres datab
   npx interlude-sdk import firebase --service-account <key.json> [options]
   npx interlude-sdk import postgres --db-url <url> [options]    (also: neon, aiven)
 
-Interlude (your project's settings):
-  INTERLUDE_PROJECT_ID      the project to import into
-  INTERLUDE_API_KEY         a secret key with the OWNER or ADMIN role
-  INTERLUDE_BASE_URL        only for local development
+Interlude:
+  --project, INTERLUDE_PROJECT_ID   the project to import into (npx interlude-sdk projects)
+  signed in with \`npx interlude-sdk login\` as the project's owner or an admin, or
+  INTERLUDE_API_KEY                 a secret key with the OWNER or ADMIN role
+  INTERLUDE_BASE_URL                only for local development
 
 Supabase (Settings → Database, and Settings → API):
   --db-url, SUPABASE_DB_URL                     the connection string (session pooler or direct)
@@ -103,14 +105,13 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
   const supabase = source === "supabase"
   const firebase = source === "firestore"
 
-  const projectId = process.env.INTERLUDE_PROJECT_ID
+  const projectId = value(args, "project", "INTERLUDE_PROJECT_ID")
   const apiKey = process.env.INTERLUDE_API_KEY
   const dbEnv = supabase ? "SUPABASE_DB_URL" : "SOURCE_DB_URL"
   const dbUrl = firebase ? undefined : value(args, "db-url", dbEnv)
   const keyFile = firebase ? value(args, "service-account", "FIREBASE_SERVICE_ACCOUNT") : undefined
   const missing = [
-    !projectId && "INTERLUDE_PROJECT_ID",
-    !apiKey && "INTERLUDE_API_KEY",
+    !projectId && "--project or INTERLUDE_PROJECT_ID",
     !firebase && !dbUrl && `--db-url or ${dbEnv}`,
     firebase && !keyFile && "--service-account or FIREBASE_SERVICE_ACCOUNT",
   ].filter(Boolean)
@@ -127,7 +128,16 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
     skipFiles = true
   }
 
-  const interlude = createClient({ projectId, apiKey, baseUrl: process.env.INTERLUDE_BASE_URL })
+  // A secret key when one is set; otherwise the account this terminal signed
+  // in as (ADR-0058).
+  const interlude = apiKey ? createClient({ projectId, apiKey, baseUrl: process.env.INTERLUDE_BASE_URL }) : cliClient(process.env, projectId)
+  if (!apiKey) {
+    await interlude.account.ready
+    if (!interlude.account.user) {
+      out("[Interlude] missing_configuration: run `npx interlude-sdk login`, or set INTERLUDE_API_KEY")
+      return 2
+    }
+  }
   let reader: ImportSourceReader | undefined
   try {
     if (firebase) {

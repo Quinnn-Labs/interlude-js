@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.19.0
+
+### Added
+
+- **`npx interlude-sdk login`**: signs your terminal in to your Interlude
+  account. It shows a code and opens the dashboard, where you approve it; no
+  password in the terminal and no key to copy. Also `logout`, `whoami`, and
+  `projects` (names and ids). The session is an ordinary one, listed under
+  Settings → Sessions, and kept in `~/.config/interlude/credentials.json`.
+- `npx interlude-sdk import` runs as the signed-in account when
+  `INTERLUDE_API_KEY` is not set, and takes `--project` as well as
+  `INTERLUDE_PROJECT_ID`.
+- `interlude.account.signInWithDevice({ clientName, onCode, signal })`, for
+  any tool on a device without a browser, and `interlude.account.projects()`.
+- `createClient({ userAgent })`: labels the account's sessions from Node.
+- Installed globally, the command is also `interlude`.
+
 ## 0.18.0
 
 ### Added

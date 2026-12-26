@@ -497,20 +497,43 @@ It never changes data unless started with `--allow-writes`, which adds
 `insert_row`, `update_row` and `delete_row`, and even then only what the key's
 role allows.
 
+## Your account from the terminal: `npx interlude-sdk login`
+
+```bash
+npx interlude-sdk login      # shows a code and opens the dashboard; approve it there
+npx interlude-sdk whoami
+npx interlude-sdk projects   # project names and ids, for --project
+npx interlude-sdk logout
+```
+
+The terminal gets an ordinary session for your account, shown under
+Settings → Sessions as "Terminal on <machine>" and signed out there or with
+`logout`. It is kept in `~/.config/interlude/credentials.json` (owner-only;
+`INTERLUDE_CONFIG_DIR` moves it). Commands that need a project, like
+`import`, take `--project <id>` and run as you, with your role in that project.
+On a server or in CI, use a secret key (`INTERLUDE_API_KEY`) instead.
+`--no-browser` prints the link rather than opening it, for a machine reached
+over ssh. Installed globally (`npm i -g interlude-sdk`), the command is also
+`interlude`.
+
+In your own Node tool, `interlude.account.signInWithDevice({ clientName, onCode })`
+does the same.
+
 ## Moving from Supabase or Firebase: `npx interlude-sdk import`
 
 Copies a Supabase project into an Interlude project: tables and rows, auth
 users with their passwords (they sign in with the same password), storage
 files with their owners, and a report of the RLS policies beside suggested
 access rules. Run it on your own machine; your Supabase credentials never
-leave it. Use a secret key with the ADMIN or OWNER role, on an empty
-project or one without tables of the same names:
+leave it. Sign in with `npx interlude-sdk login` as the project's owner or an
+admin (or use a secret key with the ADMIN or OWNER role), on an empty project
+or one without tables of the same names:
 
 ```bash
-INTERLUDE_PROJECT_ID=your-project-id INTERLUDE_API_KEY=il_sk_... \
+npx interlude-sdk login   # once per machine
 SUPABASE_DB_URL='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
 SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=... \
-npx interlude-sdk import supabase
+npx interlude-sdk import supabase --project your-project-id
 ```
 
 - Stop writes to Supabase first: rows written after a table is copied are
@@ -531,17 +554,15 @@ connection string (with its `sslmode=require`) and copies tables and rows;
 there are no users or files to bring:
 
 ```bash
-INTERLUDE_PROJECT_ID=your-project-id INTERLUDE_API_KEY=il_sk_... \
 SOURCE_DB_URL='postgresql://<user>:<password>@<endpoint>.neon.tech/<db>?sslmode=require' \
-npx interlude-sdk import neon      # or: aiven, postgres
+npx interlude-sdk import neon --project your-project-id   # or: aiven, postgres
 ```
 
 From **Firebase**, with a service account key (Firebase console → Project
 settings → Service accounts → Generate new private key):
 
 ```bash
-INTERLUDE_PROJECT_ID=your-project-id INTERLUDE_API_KEY=il_sk_... \
-npx interlude-sdk import firebase --service-account ./service-account.json
+npx interlude-sdk import firebase --project your-project-id --service-account ./service-account.json
 ```
 
 - Every Firestore collection becomes a table, subcollections too
