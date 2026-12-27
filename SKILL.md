@@ -640,7 +640,7 @@ Codes worth handling:
 | `row_count_mismatch` | `updateMatching`/`deleteMatching` matched a different number; see `details` |
 | `storage_quota_exceeded` | the account's plan has no room left |
 | `storage_size_mismatch` | the uploaded file is not the size declared when the upload was requested |
-| `storage_file_too_large` | a single file can be at most 5 GiB |
+| `storage_file_too_large` | a single file can be at most 100 MB |
 | `storage_end_user_uploads_off` | the project has not turned on uploads from its users (`storage.setAccess`) |
 | `storage_end_user_required` | storage used on the publishable key with nobody signed in |
 | `storage_file_too_large_for_project` | larger than the project's `maxFileBytes` |

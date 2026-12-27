@@ -189,7 +189,7 @@ export interface UsersResult {
 export interface FileTicket {
   objectId?: string
   putUrl?: string
-  /** "already_copied" or "path_too_long". */
+  /** "already_copied", "path_too_long" or "file_too_large" (over 100 MB). */
   skipped?: string
 }
 

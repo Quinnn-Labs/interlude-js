@@ -30,7 +30,7 @@ describe("StorageClient.upload", () => {
           data: {
             id: "obj-1",
             project_id: "proj-1",
-            provider: "b2",
+            provider: "interlude",
             file_name: "photo.png",
             content_type: "image/png",
             size_bytes: 1234,
@@ -50,7 +50,7 @@ describe("StorageClient.upload", () => {
     expect(object).toEqual({
       id: "obj-1",
       projectId: "proj-1",
-      provider: "b2",
+      provider: "interlude",
       fileName: "photo.png",
       contentType: "image/png",
       sizeBytes: 1234,
@@ -87,7 +87,7 @@ describe("StorageClient.upload", () => {
         data: {
           id: "obj-2",
           project_id: "proj-1",
-          provider: "b2",
+          provider: "interlude",
           file_name: "notes.txt",
           content_type: "text/plain",
           size_bytes: 5,
@@ -131,7 +131,7 @@ describe("StorageClient list/get/delete", () => {
               {
                 id: "obj-1",
                 project_id: "proj-1",
-                provider: "b2",
+                provider: "interlude",
                 file_name: "a.png",
                 content_type: "image/png",
                 size_bytes: 1,
@@ -158,7 +158,7 @@ describe("StorageClient list/get/delete", () => {
             object: {
               id: "obj-1",
               project_id: "proj-1",
-              provider: "b2",
+              provider: "interlude",
               file_name: "a.png",
               content_type: "image/png",
               size_bytes: 1,
@@ -207,7 +207,7 @@ describe("end-user storage", () => {
         if (url === "https://bucket.example.com/obj-9") return new Response(null, { status: 200 })
         return jsonResponse(201, {
           data: {
-            id: "obj-9", project_id: "proj-1", provider: "b2", file_name: "gift.png", content_type: "image/png",
+            id: "obj-9", project_id: "proj-1", provider: "interlude", file_name: "gift.png", content_type: "image/png",
             size_bytes: 5, created_at: "2026-01-01T00:00:00Z", public: true, end_user_id: "user-1",
           },
         })

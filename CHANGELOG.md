@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.0
+
+### Changed
+
+- **A single file can be at most 100 MB**, down from 5 GiB. The API applies
+  this to every version of the SDK. An import skips larger files and reports
+  them (`file_too_large`).
+- **`STORAGE_ORIGIN` is now `"https://files.useinterlude.com"`.** Uploads use
+  the same address as downloads, so one Content-Security-Policy source covers
+  both. A policy built from an older version's value keeps working.
+
 ## 0.20.0
 
 ### Added
@@ -168,9 +179,8 @@
 
 ### Changed
 
-- **`STORAGE_ORIGIN` is now `"https://files.useinterlude.com https://*.backblazeb2.com"`.**
-  Interlude stores files on Backblaze B2 and serves downloads and public links
-  from `files.useinterlude.com` (ADR-0042). It holds two sources, separated by
+- **`STORAGE_ORIGIN` changed.** Downloads and public links are now served
+  from `files.useinterlude.com`. It holds two sources, separated by
   a space, so it still drops into a CSP directive as it is. Rebuild any app
   whose Content-Security-Policy used 0.7.0's value, or its uploads and images
   are blocked. Nothing else changes.

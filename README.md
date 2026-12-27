@@ -317,8 +317,8 @@ default) only through `storage.get(id)`, whose `downloadUrl` lasts an hour.
 Whether a file is public is fixed at upload; deleting it is the only way to
 take the link down. Uploads count against the project owner's storage.
 
-Uploads go straight to Backblaze B2 and downloads come from Interlude's files
-address, not from its API address. A page with a
+Uploads and downloads use Interlude's files address, not its API address. A
+single file can be at most 100 MB. A page with a
 Content-Security-Policy needs `STORAGE_ORIGIN` in `img-src` (or `media-src`)
 and `connect-src`:
 

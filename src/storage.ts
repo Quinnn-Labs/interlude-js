@@ -4,14 +4,12 @@ import { pickCredentials, requestAs, segment, type EndUserCredentials } from "./
 import type { StorageObject } from "./types"
 
 /**
- * Where files' bytes travel, as Content-Security-Policy sources: uploads go
- * straight to storage, and downloads and public links are served from
- * Interlude's files address. A policy that uploads or shows files needs it in
- * `img-src` (or `media-src`) and `connect-src`, beside `DEFAULT_BASE_URL`.
- * Two sources, separated by a space, so it can be dropped into a directive
- * as it is.
+ * Interlude's files address, as a Content-Security-Policy source: uploads,
+ * downloads and public links all use it. A policy that uploads or shows files
+ * needs it in `img-src` (or `media-src`) and `connect-src`, beside
+ * `DEFAULT_BASE_URL`.
  */
-export const STORAGE_ORIGIN = "https://files.useinterlude.com https://*.backblazeb2.com"
+export const STORAGE_ORIGIN = "https://files.useinterlude.com"
 
 interface ObjectResponseBody {
   id: string
