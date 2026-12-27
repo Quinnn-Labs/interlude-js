@@ -5,6 +5,7 @@
  */
 import { readFile } from "node:fs/promises"
 import { cliClient } from "../cli/client"
+import { findLink } from "../cli/link"
 import { createClient } from "../client"
 import { InterludeError } from "../errors"
 import { FirestoreReader } from "./firestore"
@@ -19,7 +20,8 @@ export const USAGE = `Copy a Supabase or Firebase project, or any Postgres datab
   npx interlude-sdk import postgres --db-url <url> [options]    (also: neon, aiven)
 
 Interlude:
-  --project, INTERLUDE_PROJECT_ID   the project to import into (npx interlude-sdk projects)
+  --project, INTERLUDE_PROJECT_ID   the project to import into; the linked one by default
+                                    (npx interlude-sdk link)
   signed in with \`npx interlude-sdk login\` as the project's owner or an admin, or
   INTERLUDE_API_KEY                 a secret key with the OWNER or ADMIN role
   INTERLUDE_BASE_URL                only for local development
@@ -105,13 +107,13 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
   const supabase = source === "supabase"
   const firebase = source === "firestore"
 
-  const projectId = value(args, "project", "INTERLUDE_PROJECT_ID")
+  const projectId = value(args, "project", "INTERLUDE_PROJECT_ID") ?? (await findLink(process.cwd()))?.link.projectId
   const apiKey = process.env.INTERLUDE_API_KEY
   const dbEnv = supabase ? "SUPABASE_DB_URL" : "SOURCE_DB_URL"
   const dbUrl = firebase ? undefined : value(args, "db-url", dbEnv)
   const keyFile = firebase ? value(args, "service-account", "FIREBASE_SERVICE_ACCOUNT") : undefined
   const missing = [
-    !projectId && "--project or INTERLUDE_PROJECT_ID",
+    !projectId && "--project or INTERLUDE_PROJECT_ID (or run npx interlude-sdk link)",
     !firebase && !dbUrl && `--db-url or ${dbEnv}`,
     firebase && !keyFile && "--service-account or FIREBASE_SERVICE_ACCOUNT",
   ].filter(Boolean)

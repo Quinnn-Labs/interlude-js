@@ -519,6 +519,27 @@ over ssh. Installed globally (`npm i -g interlude-sdk`), the command is also
 In your own Node tool, `interlude.account.signInWithDevice({ clientName, onCode })`
 does the same.
 
+### Working on one project
+
+```bash
+npx interlude-sdk link acme-store        # once per repository; writes .interlude/project.json
+npx interlude-sdk tables                 # tables, or `tables orders` for its columns
+npx interlude-sdk types --out src/interlude.ts
+npx interlude-sdk rows export orders --format csv --out orders.csv
+KEY=$(npx interlude-sdk keys create --name ci --role ADMIN)   # printed once; store it in CI secrets
+npx interlude-sdk keys                   # list; `keys rotate <id>`, `keys revoke <id>`
+```
+
+- The project comes from `--project`, then `INTERLUDE_PROJECT_ID`, then the
+  nearest `.interlude/project.json`. The link file holds no secrets; commit it.
+- `types` writes one interface per table and a `Tables` map. `table()` is not
+  generic, so apply them with `as`: `(await interlude.table("orders").list()) as Orders[]`.
+- Data goes to stdout and messages to stderr, so output pipes cleanly.
+- `tables`, `rows export` and `types` take `INTERLUDE_API_KEY` in CI; `keys`
+  always needs `login`.
+- In code, `interlude.apiKeys` (`create`, `list`, `get`, `rotate`, `revoke`)
+  manages keys with the owner's or an admin's account session.
+
 ## Moving from Supabase or Firebase: `npx interlude-sdk import`
 
 Copies a Supabase project into an Interlude project: tables and rows, auth

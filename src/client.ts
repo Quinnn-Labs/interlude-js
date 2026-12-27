@@ -7,6 +7,7 @@ import { StorageClient } from "./storage"
 import { TableClient } from "./table"
 import { EmailsClient } from "./emails"
 import { OrgsClient } from "./orgs"
+import { ApiKeysClient } from "./apikeys"
 import { SchedulesClient } from "./schedules"
 import { ImportsClient } from "./imports"
 import { WebhooksClient } from "./webhooks"
@@ -183,6 +184,15 @@ export class InterludeClient {
    */
   get webhooks(): WebhooksClient {
     return new WebhooksClient(this.#baseUrl, this.#requireProjectId("webhooks"), this.account)
+  }
+
+  /**
+   * The project's secret API keys: make one for a server or CI, list, revoke
+   * or rotate them. Needs the account session of the project's owner or an
+   * admin (`interlude.account.signIn`).
+   */
+  get apiKeys(): ApiKeysClient {
+    return new ApiKeysClient(this.#baseUrl, this.#requireProjectId("apiKeys"), this.account)
   }
 
   /**

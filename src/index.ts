@@ -52,3 +52,4 @@ export type {
   SourceUser,
   UsersResult,
 } from "./imports"
+export { ApiKeysClient, type ApiKey, type ApiKeyRole, type ApiKeyWithSecret } from "./apikeys"

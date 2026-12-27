@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.20.0
+
+### Added
+
+- **`npx interlude-sdk link`**: pick a project once per folder; it is saved in
+  `.interlude/project.json` (no secrets; commit it), and every command in that
+  folder uses it. `unlink` forgets it. `import` uses it too.
+- **`npx interlude-sdk types`**: TypeScript interfaces for every table, typed
+  as rows actually arrive. `--out src/interlude.ts`.
+- **`npx interlude-sdk tables`** and **`rows export <table>`**: list tables
+  and columns, and write every row as JSON, NDJSON or CSV.
+- **`npx interlude-sdk keys`**: list, `create --name --role`, `rotate` and
+  `revoke` a project's secret keys; a new secret is printed once on stdout.
+- `interlude.apiKeys`: the same key management in code, as in the Python and
+  Go SDKs.
+
 ## 0.19.0
 
 ### Added
